@@ -1,0 +1,7 @@
+.venv/
+build/
+dist/
+out/
+dmg/
+notarize.zip
+__pycache__/
