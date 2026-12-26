@@ -117,8 +117,10 @@ class App(ctk.CTk):
         self.status.pack(pady=(4, 0))
         self.hint = self._label(self, size=12, color=MUTED)
         self.hint.pack(pady=(0, 12))
+        ctk.CTkLabel(self, text="// built by Üso", font=(MONO, 11), text_color=MUTED,
+                     height=16).pack(side="bottom", pady=(0, 10))
         foot = ctk.CTkFrame(self, fg_color="transparent")
-        foot.pack(side="bottom", fill="x", padx=20, pady=(8, 12))
+        foot.pack(side="bottom", fill="x", padx=20, pady=(8, 4))
         self.ver_lbl = self._label(foot, f"Sürüm {__version__}", 12, MUTED, wraplength=230)
         self.ver_lbl.pack(side="left")
         self.up_btn = self._button(foot, "Güncelle", self._update, True)
