@@ -1,0 +1,80 @@
+# version.py'deki sürüm değişince yeni sürüm kendiliğinden yayınlanır.
+name: build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, optional: false}
+          - {os: macos-latest, optional: false}
+          - {os: macos-15-intel, optional: true}
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.optional }}
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python test_pogo.py
+      - name: Windows kurulum dosyası
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python -c "import backend_win; b = backend_win.Backend(); print(b.bounds(), b.clip_seq())"
+          if ($LASTEXITCODE) { exit 1 }
+          python -m PyInstaller --noconfirm pogo.spec
+          if ($LASTEXITCODE) { exit 1 }
+          $env:POGO_VERSION = python -c "from version import __version__ as v; print(v)"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc packaging\windows.iss
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Mac kurulum dosyası
+        if: runner.os == 'macOS'
+        env:
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          python -c "import backend_mac; b = backend_mac.Backend(); print(b.bounds(), b.clip_seq())"
+          packaging/mac.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: out-${{ matrix.os }}
+          path: out/*
+          if-no-files-found: error
+  release:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - run: |
+          V="v$(python3 -c 'from version import __version__ as v; print(v)')"
+          if gh release view "$V" >/dev/null 2>&1; then
+            echo "$V zaten yayında"
+          else
+            gh release create "$V" out/* --target "$GITHUB_SHA" --title "Pogo $V" --generate-notes
+          fi
